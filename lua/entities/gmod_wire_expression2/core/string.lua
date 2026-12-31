@@ -246,11 +246,25 @@ end
 
 --[[******************************************************************************]]--
 
+local REGEX_STEPS_PER_OP = 5000 -- Higher is more lenient. The slowest allowed pattern costs 50000000 / this
+
+--- Checks a pattern and charges for its worst case, then returns pcall(func, ...)
+local function runRegex(self, data, pattern, func, ...)
+	local ok, steps = pcall(WireLib.CheckRegex, data, pattern)
+	self.prf = self.prf + #pattern * 0.1
+	if not ok then return false, steps end
+
+	self.prf = self.prf + steps / REGEX_STEPS_PER_OP
+	if self.prf > e2_tickquota then error("perf", 0) end -- Has to be before func, a running match can't be stopped
+
+	return pcall(func, ...)
+end
+
 __e2setcost(10)
 
 --- Returns the 1st occurrence of the string <pattern>, returns 0 if not found. Prints malformed string errors to the chat area.
 e2function number string:findRE(string pattern)
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return string_find(this, pattern) end)
+	local ok, ret = runRegex(self, this, pattern, string_find, this, pattern)
 
 	if not ok then
 		return self:throw(ret, 0)
@@ -261,7 +275,7 @@ end
 
 ---  Returns the 1st occurrence of the string <pattern> starting at <start> and going to the end of the string, returns 0 if not found. Prints malformed string errors to the chat area.
 e2function number string:findRE(string pattern, start)
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return string_find(this, pattern, start) end)
+	local ok, ret = runRegex(self, this, pattern, string_find, this, pattern, start)
 
 	if not ok then
 		return self:throw(ret, 0)
@@ -298,7 +312,7 @@ __e2setcost(12)
 e2function string string:replaceRE(string pattern, string new)
 	self.prf = self.prf + #this * 0.1 + #new * 0.1
 	if self.prf > e2_tickquota then error("perf", 0) end
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return string_gsub(this, pattern, new) end)
+	local ok, ret = runRegex(self, this, pattern, string_gsub, this, pattern, new)
 	if not ok then
 		return self:throw(ret, "")
 	else
@@ -319,7 +333,7 @@ __e2setcost(5)
 
 e2function array string:explodeRE( string delim )
 	self.prf = self.prf + #this * 0.1
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, delim) return string_Explode( delim, this, true ) end)
+	local ok, ret = runRegex(self, this, delim, string_Explode, delim, this, true)
 	if not ok then
 		return self:throw(ret, {})
 	end
@@ -358,7 +372,7 @@ __e2setcost(10)
 
 --- runs [[string.match]](<this>, <pattern>) and returns the sub-captures as an array. Prints malformed pattern errors to the chat area.
 e2function array string:match(string pattern)
-	local args = {pcall(function() WireLib.CheckRegex(this, pattern) return string_match(this, pattern) end)}
+	local args = {runRegex(self, this, pattern, string_match, this, pattern)}
 	if not args[1] then
 		return self:throw(args[2], {})
 	else
@@ -369,7 +383,7 @@ end
 
 --- runs [[string.match]](<this>, <pattern>, <position>) and returns the sub-captures as an array. Prints malformed pattern errors to the chat area.
 e2function array string:match(string pattern, position)
-	local args = {pcall(function() WireLib.CheckRegex(this, pattern) return string_match(this, pattern, position) end)}
+	local args = {runRegex(self, this, pattern, string_match, this, pattern, position)}
 	if not args[1] then
 		return self:throw(args[2], {})
 	else
@@ -404,7 +418,7 @@ __e2setcost(12)
 --- runs [[string.gmatch]](<this>, <pattern>) and returns the captures in an array in a table. Prints malformed pattern errors to the chat area.
 -- (By Divran)
 e2function table string:gmatch(string pattern)
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return gmatch(self, this, pattern) end)
+	local ok, ret = runRegex(self, this, pattern, gmatch, self, this, pattern)
 	if not ok then
 		return self:throw(ret, newE2Table())
 	else
@@ -416,7 +430,7 @@ end
 -- (By Divran)
 e2function table string:gmatch(string pattern, position)
 	this = this:Right( -position-1 )
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return gmatch(self, this, pattern) end)
+	local ok, ret = runRegex(self, this, pattern, gmatch, self, this, pattern)
 	if not ok then
 		return self:throw(ret, newE2Table())
 	else
@@ -428,7 +442,7 @@ __e2setcost(10)
 
 --- runs [[string.match]](<this>, <pattern>) and returns the first match or an empty string if the match failed. Prints malformed pattern errors to the chat area.
 e2function string string:matchFirst(string pattern)
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return string_match(this, pattern) end)
+	local ok, ret = runRegex(self, this, pattern, string_match, this, pattern)
 	if not ok then
 		return self:throw(ret, "")
 	else
@@ -438,7 +452,7 @@ end
 
 --- runs [[string.match]](<this>, <pattern>, <position>) and returns the first match or an empty string if the match failed. Prints malformed pattern errors to the chat area.
 e2function string string:matchFirst(string pattern, position)
-	local ok, ret = pcall(function() WireLib.CheckRegex(this, pattern) return string_match(this, pattern, position) end)
+	local ok, ret = runRegex(self, this, pattern, string_match, this, pattern, position)
 	if not ok then
 		return self:throw(ret, "")
 	else

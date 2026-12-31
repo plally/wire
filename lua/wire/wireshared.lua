@@ -1382,27 +1382,85 @@ function WireLib.NotifyBuilder(msg, severity, color)
 	return ret
 end
 
--- Worst case is about 200ms
-local regex_limits = {[0] = 50000000, 15000, 500, 150, 70, 40}
+-- Usually about 200ms at worst
+local MAX_REGEX_STEPS = 50000000
 
-function WireLib.CheckRegex(data, pattern, custom_limits)
-	local limits = custom_limits or regex_limits
-	local stripped, nrepl, nrepl2
-	-- strip escaped things
-	stripped, nrepl = string.gsub(pattern, "%%.", "")
-	-- strip bracketed things
-	stripped, nrepl2 = string.gsub(stripped, "%[.-%]", "")
-	-- strip captures
-	stripped = string.gsub(stripped, "[()]", "")
-	-- Find extenders
-	local n = 0 for i in string.gmatch(stripped, "[%+%-%*]") do n = n + 1 end
-	local msg
-	if n<=#limits then
-		if #data*(#stripped + nrepl - n + nrepl2)>limits[n] then msg = n.." ext search length too long ("..limits[n].." max)" else return end
-	else
-		msg = "too many extenders"
+local function parse_set(pattern, pos, len)
+	local i = pos + 1
+	if string_sub(pattern, i, i) == "^" then i = i + 1 end
+
+	-- The first character is always part of the set, even if it is a ]
+	repeat
+		if string_sub(pattern, i, i) == "%" then i = i + 1 end
+		i = i + 1
+		if i > len then return i, 0 end
+	until string_sub(pattern, i, i) == "]"
+
+	return i + 1, math.max(1, (i + 1 - pos) / 8) -- Long sets are slow to match
+end
+
+local function parse_item(pattern, pos, len)
+	local char = string_sub(pattern, pos, pos)
+	local i, cost = pos + 1, 1
+
+	-- A quantifier after ( ) %b %f or %1 is a literal
+	if char == "(" or char == ")" then return i, 0 end
+
+	if char == "%" then
+		local class = string_sub(pattern, i, i)
+		i = i + 1
+		if class == "b" then return i + 2, 1, "%b" end -- Scans the rest of the text, so it counts as an extender
+		if class == "f" then return parse_set(pattern, i, len) end
+		if class >= "0" and class <= "9" then return i, 1 end
+	elseif char == "[" then
+		i, cost = parse_set(pattern, pos, len)
 	end
-	error("Regex is too complex! " .. msg)
+
+	local quantifier = string_sub(pattern, i, i)
+	if quantifier == "*" or quantifier == "+" or quantifier == "-" or quantifier == "?" then
+		return i + 1, cost, quantifier
+	end
+
+	return i, cost
+end
+
+--- Pass the exact pattern that will be matched: changing it afterwards (even with string.lower) can change its meaning.
+-- Errors if the pattern could be too slow, otherwise returns the worst case number of steps. This only limits a single match,
+-- so callers that can be run in a loop should charge for the steps. Normal matches need far fewer steps than this.
+function WireLib.CheckRegex(data, pattern)
+	-- A leading ^ is an anchor, except in gmatch where it is a literal. That changes which of the quantifiers right after it
+	-- are literals, so assume the worst and count any ? there as a *
+	if string_byte(pattern, 1) == 94 then -- ^
+		pattern = string_gsub(pattern, "^%^[*+?-]+", function(start) return (string_gsub(start, "?", "*")) end)
+	end
+
+	-- Worst case number of times the pattern is tried: every way to place the start and the end of each extender in the text,
+	-- in order. With k positions that is (length + k) choose k. Each ? can double it
+	--
+	-- Each extender multiplies this by less than the one before because they share the same text: an extender can't stop
+	-- before the previous one did. a*x on "aaa" is tried 4 + 3 + 2 + 1 = 10 times (starting at 0, 1, 2, 3), not 4 * 4 = 16.
+	-- Dividing by positions leaves out the impossible orders, so this is still the worst case and not an average
+	local cost, attempts, positions = 0, #data + 1, 1
+	local pos, len = 1, #pattern
+
+	while pos <= len do
+		local item_cost, quantifier
+		pos, item_cost, quantifier = parse_item(pattern, pos, len)
+		cost = cost + item_cost
+
+		if quantifier == "?" then
+			attempts = attempts * 2
+		elseif quantifier then
+			positions = positions + 1
+			attempts = attempts * (#data + positions) / positions
+		end
+	end
+
+	if cost * attempts > MAX_REGEX_STEPS then
+		error("Regex is too complex! Use a shorter text or fewer * + - ? and %b")
+	end
+
+	return cost * attempts
 end
 
 local typeIDToStringTable = {

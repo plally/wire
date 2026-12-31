@@ -1382,36 +1382,38 @@ function WireLib.NotifyBuilder(msg, severity, color)
 	return ret
 end
 
--- Usually about 200ms at worst
-local MAX_REGEX_STEPS = 50000000
+local MAX_REGEX_STEPS = 50000000 -- About 200ms
 
 local function parse_set(pattern, pos, len)
 	local i = pos + 1
 	if string_sub(pattern, i, i) == "^" then i = i + 1 end
 
-	-- The first character is always part of the set, even if it is a ]
+	-- A ] in first position is part of the set
 	repeat
 		if string_sub(pattern, i, i) == "%" then i = i + 1 end
 		i = i + 1
 		if i > len then return i, 0 end
 	until string_sub(pattern, i, i) == "]"
 
-	return i + 1, math.max(1, (i + 1 - pos) / 8) -- Long sets are slow to match
+	return i + 1, math.max(1, (i - pos - 1) / 3)
 end
 
 local function parse_item(pattern, pos, len)
 	local char = string_sub(pattern, pos, pos)
 	local i, cost = pos + 1, 1
 
-	-- A quantifier after ( ) %b %f or %1 is a literal
+	-- ( ) %b %f and %1 can't have a quantifier, so they return early
 	if char == "(" then return i, 1 end
-	if char == ")" then return i, 2 end -- Searches back through the captures for the one still open
+	if char == ")" then return i, 2 end -- Has to find its (
 
 	if char == "%" then
 		local class = string_sub(pattern, i, i)
 		i = i + 1
-		if class == "b" then return i + 2, 1, "%b" end -- Scans the rest of the text, so it counts as an extender
-		if class == "f" then return parse_set(pattern, i, len) end
+		if class == "b" then return i + 2, 1, "%b" end
+		if class == "f" then
+			i, cost = parse_set(pattern, i, len)
+			return i, cost * 2 -- Tests two characters
+		end
 		if class >= "0" and class <= "9" then return i, 1 end
 	elseif char == "[" then
 		i, cost = parse_set(pattern, pos, len)
@@ -1425,24 +1427,28 @@ local function parse_item(pattern, pos, len)
 	return i, cost
 end
 
---- Pass the exact pattern that will be matched: changing it afterwards (even with string.lower) can change its meaning.
--- Errors if the pattern could be too slow, otherwise returns the worst case number of steps. This only limits a single match,
--- so callers that can be run in a loop should charge for the steps. Normal matches need far fewer steps than this.
-function WireLib.CheckRegex(data, pattern)
-	-- A leading ^ is an anchor, except in gmatch where it is a literal. That changes which of the quantifiers right after it
-	-- are literals, so assume the worst and count any ? there as a *
-	if string_byte(pattern, 1) == 94 then -- ^
-		pattern = string_gsub(pattern, "^%^[*+?-]+", function(start) return (string_gsub(start, "?", "*")) end)
-	end
+--- Errors if a pattern could be too slow, otherwise returns its worst case number of steps.
+-- Only limits a single match, so charge for the steps if it can be run in a loop.
+-- Don't change the pattern after checking it, even with string.lower.
+---@param data string
+---@param pattern string
+---@param is_gmatch boolean? string.gmatch treats a leading ^ as a literal
+---@return number steps
+function WireLib.CheckRegex(data, pattern, is_gmatch)
+	local length = #data
+	local anchored = string_byte(pattern, 1) == 94 and not is_gmatch -- 94 is ^
 
-	-- Worst case number of times the pattern is tried: every way to place the boundaries (the start of the match and the
-	-- end of each extender) in the text, in order. With k boundaries that is (length + k) choose k. Each ? can double it
-	--
-	-- Each extender multiplies this by less than the one before because they share the same text: an extender can't stop
-	-- before the previous one did. a*x on "aaa" is tried 4 + 3 + 2 + 1 = 10 times (starting at 0, 1, 2, 3), not 4 * 4 = 16.
-	-- Dividing by boundaries leaves out the impossible orders, so this is still the worst case and not an average
-	local cost, attempts, boundaries = 0, #data + 1, 1 -- The first boundary is the start of the match
+	-- attempts is every way to place the boundaries (the start of the match and the end of each * + -) in the text:
+	-- (length + boundaries) choose boundaries. The division is there because they have to be in order.
+	local cost = 0
+	local attempts = length + 1
+	local boundaries = 1 -- The start of the match
 	local pos, len = 1, #pattern
+	if anchored then -- Can only start in one place
+		attempts = 1
+		boundaries = 0
+		pos = 2
+	end
 
 	while pos <= len do
 		local item_cost, quantifier
@@ -1451,17 +1457,20 @@ function WireLib.CheckRegex(data, pattern)
 
 		if quantifier == "?" then
 			attempts = attempts * 2
+		elseif quantifier == "%b" then
+			cost = cost + length / 4 -- Scans the text for its end
 		elseif quantifier then
 			boundaries = boundaries + 1
-			attempts = attempts * (#data + boundaries) / boundaries
+			attempts = attempts * (length + boundaries) / boundaries
 		end
 	end
 
-	if cost * attempts > MAX_REGEX_STEPS then
+	local steps = cost * attempts
+	if steps > MAX_REGEX_STEPS then
 		error("Regex is too complex! Use a shorter text or fewer * + - ? and %b")
 	end
 
-	return cost * attempts
+	return steps
 end
 
 local typeIDToStringTable = {

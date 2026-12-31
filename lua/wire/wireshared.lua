@@ -1404,7 +1404,8 @@ local function parse_item(pattern, pos, len)
 	local i, cost = pos + 1, 1
 
 	-- A quantifier after ( ) %b %f or %1 is a literal
-	if char == "(" or char == ")" then return i, 0 end
+	if char == "(" then return i, 1 end
+	if char == ")" then return i, 2 end -- Searches back through the captures for the one still open
 
 	if char == "%" then
 		local class = string_sub(pattern, i, i)
@@ -1434,13 +1435,13 @@ function WireLib.CheckRegex(data, pattern)
 		pattern = string_gsub(pattern, "^%^[*+?-]+", function(start) return (string_gsub(start, "?", "*")) end)
 	end
 
-	-- Worst case number of times the pattern is tried: every way to place the start and the end of each extender in the text,
-	-- in order. With k positions that is (length + k) choose k. Each ? can double it
+	-- Worst case number of times the pattern is tried: every way to place the boundaries (the start of the match and the
+	-- end of each extender) in the text, in order. With k boundaries that is (length + k) choose k. Each ? can double it
 	--
 	-- Each extender multiplies this by less than the one before because they share the same text: an extender can't stop
 	-- before the previous one did. a*x on "aaa" is tried 4 + 3 + 2 + 1 = 10 times (starting at 0, 1, 2, 3), not 4 * 4 = 16.
-	-- Dividing by positions leaves out the impossible orders, so this is still the worst case and not an average
-	local cost, attempts, positions = 0, #data + 1, 1
+	-- Dividing by boundaries leaves out the impossible orders, so this is still the worst case and not an average
+	local cost, attempts, boundaries = 0, #data + 1, 1 -- The first boundary is the start of the match
 	local pos, len = 1, #pattern
 
 	while pos <= len do
@@ -1451,8 +1452,8 @@ function WireLib.CheckRegex(data, pattern)
 		if quantifier == "?" then
 			attempts = attempts * 2
 		elseif quantifier then
-			positions = positions + 1
-			attempts = attempts * (#data + positions) / positions
+			boundaries = boundaries + 1
+			attempts = attempts * (#data + boundaries) / boundaries
 		end
 	end
 

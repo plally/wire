@@ -249,8 +249,8 @@ end
 local REGEX_STEPS_PER_OP = 5000
 
 --- Checks a pattern and charges for its worst case, then returns pcall(func, ...)
-local function runRegex(self, data, pattern, isGmatch, func, ...)
-	local ok, steps = pcall(WireLib.CheckRegex, data, pattern, isGmatch)
+local function runRegex(self, data, pattern, funcName, start, func, ...)
+	local ok, steps = pcall(WireLib.CheckRegex, data, pattern, funcName, start)
 	self.prf = self.prf + #pattern * 0.1
 	if not ok then return false, steps end
 
@@ -264,7 +264,7 @@ __e2setcost(10)
 
 --- Returns the 1st occurrence of the string <pattern>, returns 0 if not found. Prints malformed string errors to the chat area.
 e2function number string:findRE(string pattern)
-	local ok, ret = runRegex(self, this, pattern, false, string_find, this, pattern)
+	local ok, ret = runRegex(self, this, pattern, "find", nil, string_find, this, pattern)
 
 	if not ok then
 		return self:throw(ret, 0)
@@ -275,7 +275,7 @@ end
 
 ---  Returns the 1st occurrence of the string <pattern> starting at <start> and going to the end of the string, returns 0 if not found. Prints malformed string errors to the chat area.
 e2function number string:findRE(string pattern, start)
-	local ok, ret = runRegex(self, this, pattern, false, string_find, this, pattern, start)
+	local ok, ret = runRegex(self, this, pattern, "find", start, string_find, this, pattern, start)
 
 	if not ok then
 		return self:throw(ret, 0)
@@ -312,7 +312,7 @@ __e2setcost(12)
 e2function string string:replaceRE(string pattern, string new)
 	self.prf = self.prf + #this * 0.1 + #new * 0.1 + #this * #new * 0.01 -- The output can be up to #this * #new long
 	if self.prf > e2_tickquota then error("perf", 0) end
-	local ok, ret = runRegex(self, this, pattern, false, string_gsub, this, pattern, new)
+	local ok, ret = runRegex(self, this, pattern, "gsub", nil, string_gsub, this, pattern, new)
 	if not ok then
 		return self:throw(ret, "")
 	else
@@ -329,11 +329,40 @@ e2function array string:explode(string delim)
 	return ret
 end
 
+-- Copy of string.Explode from garrysmod/lua/includes/extensions/string.lua, optimized to stop searching after an empty match.
+-- The output is still the same as upstream's string.Explode
+local string_ToTable, string_len = string.ToTable, string.len
+local function explodeRE( separator, str, withpattern )
+	if ( separator == "" ) then return string_ToTable( str ) end
+	if ( withpattern == nil ) then withpattern = false end
+
+	local ret = {}
+	local current_pos = 1
+
+	for i = 1, string_len( str ) do
+		local start_pos, end_pos = string_find( str, separator, current_pos, not withpattern )
+		if ( not start_pos ) then break end
+		ret[ i ] = string_sub( str, current_pos, start_pos - 1 )
+		current_pos = end_pos + 1
+
+		-- Optimization: an empty match doesn't move current_pos forward, so every later search would find it again.
+		-- Fill in the empty strings that those searches would have added
+		if ( end_pos < start_pos ) then
+			for j = i + 1, string_len( str ) do ret[ j ] = "" end
+			break
+		end
+	end
+
+	ret[ #ret + 1 ] = string_sub( str, current_pos )
+
+	return ret
+end
+
 __e2setcost(5)
 
 e2function array string:explodeRE( string delim )
 	self.prf = self.prf + #this * 0.1
-	local ok, ret = runRegex(self, this, delim, false, string_Explode, delim, this, true)
+	local ok, ret = runRegex(self, this, delim, "explode", nil, explodeRE, delim, this, true)
 	if not ok then
 		return self:throw(ret, {})
 	end
@@ -372,7 +401,7 @@ __e2setcost(10)
 
 --- runs [[string.match]](<this>, <pattern>) and returns the sub-captures as an array. Prints malformed pattern errors to the chat area.
 e2function array string:match(string pattern)
-	local args = {runRegex(self, this, pattern, false, string_match, this, pattern)}
+	local args = {runRegex(self, this, pattern, "match", nil, string_match, this, pattern)}
 	if not args[1] then
 		return self:throw(args[2], {})
 	else
@@ -383,7 +412,7 @@ end
 
 --- runs [[string.match]](<this>, <pattern>, <position>) and returns the sub-captures as an array. Prints malformed pattern errors to the chat area.
 e2function array string:match(string pattern, position)
-	local args = {runRegex(self, this, pattern, false, string_match, this, pattern, position)}
+	local args = {runRegex(self, this, pattern, "match", position, string_match, this, pattern, position)}
 	if not args[1] then
 		return self:throw(args[2], {})
 	else
@@ -418,7 +447,7 @@ __e2setcost(12)
 --- runs [[string.gmatch]](<this>, <pattern>) and returns the captures in an array in a table. Prints malformed pattern errors to the chat area.
 -- (By Divran)
 e2function table string:gmatch(string pattern)
-	local ok, ret = runRegex(self, this, pattern, true, gmatch, self, this, pattern)
+	local ok, ret = runRegex(self, this, pattern, "gmatch", nil, gmatch, self, this, pattern)
 	if not ok then
 		return self:throw(ret, newE2Table())
 	else
@@ -430,7 +459,7 @@ end
 -- (By Divran)
 e2function table string:gmatch(string pattern, position)
 	this = this:Right( -position-1 )
-	local ok, ret = runRegex(self, this, pattern, true, gmatch, self, this, pattern)
+	local ok, ret = runRegex(self, this, pattern, "gmatch", nil, gmatch, self, this, pattern)
 	if not ok then
 		return self:throw(ret, newE2Table())
 	else
@@ -442,7 +471,7 @@ __e2setcost(10)
 
 --- runs [[string.match]](<this>, <pattern>) and returns the first match or an empty string if the match failed. Prints malformed pattern errors to the chat area.
 e2function string string:matchFirst(string pattern)
-	local ok, ret = runRegex(self, this, pattern, false, string_match, this, pattern)
+	local ok, ret = runRegex(self, this, pattern, "match", nil, string_match, this, pattern)
 	if not ok then
 		return self:throw(ret, "")
 	else
@@ -452,7 +481,7 @@ end
 
 --- runs [[string.match]](<this>, <pattern>, <position>) and returns the first match or an empty string if the match failed. Prints malformed pattern errors to the chat area.
 e2function string string:matchFirst(string pattern, position)
-	local ok, ret = runRegex(self, this, pattern, false, string_match, this, pattern, position)
+	local ok, ret = runRegex(self, this, pattern, "match", position, string_match, this, pattern, position)
 	if not ok then
 		return self:throw(ret, "")
 	else

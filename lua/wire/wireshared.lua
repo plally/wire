@@ -1404,7 +1404,7 @@ local function parse_item(pattern, pos, len)
 
 	-- ( ) %b %f and %1 can't have a quantifier, so they return early
 	if char == "(" then return i, 1 end
-	if char == ")" then return i, 6 end -- Has to find its (
+	if char == ")" then return i, 2 end -- Has to find its (
 
 	if char == "%" then
 		local class = string_sub(pattern, i, i)
@@ -1415,7 +1415,7 @@ local function parse_item(pattern, pos, len)
 			return i, cost * 2 -- Tests two characters
 		end
 		if class >= "0" and class <= "9" then return i, 1, "%1" end
-		cost = 1.5
+		cost = 1.75
 	elseif char == "[" then
 		i, cost = parse_set(pattern, pos, len)
 	end
@@ -1431,22 +1431,31 @@ end
 --- Errors if a pattern could be too slow, otherwise returns its worst case number of steps.
 ---@param data string
 ---@param pattern string
----@param isGmatch boolean? string.gmatch treats a leading ^ as a literal
+---@param funcName string? Function the pattern is for. "gmatch" and "explode" are special cases
+---@param start number? Position the search starts from
 ---@return number steps
-function WireLib.CheckRegex(data, pattern, isGmatch)
+function WireLib.CheckRegex(data, pattern, funcName, start)
 	local length = #data
-	local anchored = string_byte(pattern, 1) == 94 and not isGmatch -- 94 is ^
+	if start and start >= 1 and start <= length + 1 then
+		length = length - math.floor(start) + 1
+	end
+
+	-- string.gmatch treats a leading ^ as a literal
+	local anchored = string_byte(pattern, 1) == 94 and funcName ~= "gmatch" -- 94 is ^
 
 	local cost = 0
 	local attempts = length + 1
 	local boundaries = 1
 	local pos, len = 1, #pattern
 
-	-- regex starting with `^` is cheaper
 	if anchored then
-		attempts = 1
-		boundaries = 0
 		pos = 2
+
+		-- regex starting with `^` is cheaper, except in string.Explode, which can try it from every position
+		if funcName ~= "explode" then
+			attempts = 1
+			boundaries = 0
+		end
 	end
 
 	while pos <= len do
@@ -1457,7 +1466,7 @@ function WireLib.CheckRegex(data, pattern, isGmatch)
 		if quantifier == "?" then
 			attempts = attempts * 2
 		elseif quantifier == "%b" then
-			cost = cost + length / 4
+			cost = cost + length * 0.8
 		elseif quantifier == "%1" then
 			cost = cost + length / 400
 		elseif quantifier then

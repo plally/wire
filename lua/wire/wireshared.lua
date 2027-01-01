@@ -1414,7 +1414,7 @@ local function parse_item(pattern, pos, len)
 			i, cost = parse_set(pattern, i, len)
 			return i, cost * 2 -- Tests two characters
 		end
-		if class >= "0" and class <= "9" then return i, 1 end
+		if class >= "0" and class <= "9" then return i, 1, "%1" end
 	elseif char == "[" then
 		i, cost = parse_set(pattern, pos, len)
 	end
@@ -1457,6 +1457,8 @@ function WireLib.CheckRegex(data, pattern, isGmatch)
 			attempts = attempts * 2
 		elseif quantifier == "%b" then
 			cost = cost + length / 4
+		elseif quantifier == "%1" then
+			cost = cost + length / 400
 		elseif quantifier then
 			boundaries = boundaries + 1
 			attempts = attempts * (length + boundaries) / boundaries

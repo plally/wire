@@ -1428,24 +1428,21 @@ local function parse_item(pattern, pos, len)
 end
 
 --- Errors if a pattern could be too slow, otherwise returns its worst case number of steps.
--- Only limits a single match, so charge for the steps if it can be run in a loop.
--- Don't change the pattern after checking it, even with string.lower.
 ---@param data string
 ---@param pattern string
----@param is_gmatch boolean? string.gmatch treats a leading ^ as a literal
+---@param isGmatch boolean? string.gmatch treats a leading ^ as a literal
 ---@return number steps
-function WireLib.CheckRegex(data, pattern, is_gmatch)
+function WireLib.CheckRegex(data, pattern, isGmatch)
 	local length = #data
-	local anchored = string_byte(pattern, 1) == 94 and not is_gmatch -- 94 is ^
+	local anchored = string_byte(pattern, 1) == 94 and not isGmatch -- 94 is ^
 
-	-- attempts is every way to place the boundaries (the start of the match and the end of each * + -) in the text:
-	-- (length + boundaries) choose boundaries. The division is there because they have to be in order.
 	local cost = 0
 	local attempts = length + 1
 	local boundaries = 1 -- The start of the match
 	local pos, len = 1, #pattern
-	if anchored then -- Can only start in one place
-		attempts = 1
+
+	if anchored then 		
+        attempts = 1
 		boundaries = 0
 		pos = 2
 	end
@@ -1458,7 +1455,7 @@ function WireLib.CheckRegex(data, pattern, is_gmatch)
 		if quantifier == "?" then
 			attempts = attempts * 2
 		elseif quantifier == "%b" then
-			cost = cost + length / 4 -- Scans the text for its end
+			cost = cost + length / 4 
 		elseif quantifier then
 			boundaries = boundaries + 1
 			attempts = attempts * (length + boundaries) / boundaries

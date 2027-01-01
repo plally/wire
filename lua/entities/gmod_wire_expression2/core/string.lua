@@ -246,16 +246,16 @@ end
 
 --[[******************************************************************************]]--
 
-local REGEX_STEPS_PER_OP = 5000 -- Higher is more lenient. The slowest allowed pattern costs 50000000 / this
+local REGEX_STEPS_PER_OP = 5000 
 
 --- Checks a pattern and charges for its worst case, then returns pcall(func, ...)
-local function runRegex(self, data, pattern, is_gmatch, func, ...)
-	local ok, steps = pcall(WireLib.CheckRegex, data, pattern, is_gmatch)
+local function runRegex(self, data, pattern, isGmatch, func, ...)
+	local ok, steps = pcall(WireLib.CheckRegex, data, pattern, isGmatch)
 	self.prf = self.prf + #pattern * 0.1
 	if not ok then return false, steps end
 
 	self.prf = self.prf + steps / REGEX_STEPS_PER_OP
-	if self.prf > e2_tickquota then error("perf", 0) end -- Has to be before func, a running match can't be stopped
+	if self.prf > e2_tickquota then error("perf", 0) end 
 
 	return pcall(func, ...)
 end
@@ -407,10 +407,8 @@ local function gmatch( self, this, pattern )
 		num = num + 1
 		ret.n[num] = v
 		ret.ntypes[num] = "r"
-
-		self.prf = self.prf + #v
-		if self.prf > e2_tickquota then break end
 	end
+	self.prf = self.prf + num
 	ret.size = num
 	return ret
 end
@@ -421,7 +419,6 @@ __e2setcost(12)
 -- (By Divran)
 e2function table string:gmatch(string pattern)
 	local ok, ret = runRegex(self, this, pattern, true, gmatch, self, this, pattern)
-	if self.prf > e2_tickquota then error("perf", 0) end
 	if not ok then
 		return self:throw(ret, newE2Table())
 	else
@@ -434,7 +431,6 @@ end
 e2function table string:gmatch(string pattern, position)
 	this = this:Right( -position-1 )
 	local ok, ret = runRegex(self, this, pattern, true, gmatch, self, this, pattern)
-	if self.prf > e2_tickquota then error("perf", 0) end
 	if not ok then
 		return self:throw(ret, newE2Table())
 	else

@@ -1395,7 +1395,7 @@ local function parse_set(pattern, pos, len)
 		if i > len then return i, 0 end
 	until string_sub(pattern, i, i) == "]"
 
-	return i + 1, math.max(1, (i - pos - 1) / 3)
+	return i + 1, 1 + (i - pos - 1) / 2
 end
 
 local function parse_item(pattern, pos, len)
@@ -1404,7 +1404,7 @@ local function parse_item(pattern, pos, len)
 
 	-- ( ) %b %f and %1 can't have a quantifier, so they return early
 	if char == "(" then return i, 1 end
-	if char == ")" then return i, 2 end -- Has to find its (
+	if char == ")" then return i, 6 end -- Has to find its (
 
 	if char == "%" then
 		local class = string_sub(pattern, i, i)
@@ -1415,6 +1415,7 @@ local function parse_item(pattern, pos, len)
 			return i, cost * 2 -- Tests two characters
 		end
 		if class >= "0" and class <= "9" then return i, 1, "%1" end
+		cost = 1.5
 	elseif char == "[" then
 		i, cost = parse_set(pattern, pos, len)
 	end

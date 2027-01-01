@@ -246,7 +246,7 @@ end
 
 --[[******************************************************************************]]--
 
-local REGEX_STEPS_PER_OP = 5000 
+local REGEX_STEPS_PER_OP = 5000
 
 --- Checks a pattern and charges for its worst case, then returns pcall(func, ...)
 local function runRegex(self, data, pattern, isGmatch, func, ...)
@@ -255,7 +255,7 @@ local function runRegex(self, data, pattern, isGmatch, func, ...)
 	if not ok then return false, steps end
 
 	self.prf = self.prf + steps / REGEX_STEPS_PER_OP
-	if self.prf > e2_tickquota then error("perf", 0) end 
+	if self.prf > e2_tickquota then error("perf", 0) end
 
 	return pcall(func, ...)
 end

@@ -1439,11 +1439,11 @@ function WireLib.CheckRegex(data, pattern, isGmatch)
 	local cost = 0
 	local attempts = length + 1
 	local boundaries = 1
-    local pos, len = 1, #pattern
+	local pos, len = 1, #pattern
 
-    -- regex starting with `^` is cheaper
+	-- regex starting with `^` is cheaper
 	if anchored then
-        attempts = 1
+		attempts = 1
 		boundaries = 0
 		pos = 2
 	end
@@ -1456,7 +1456,7 @@ function WireLib.CheckRegex(data, pattern, isGmatch)
 		if quantifier == "?" then
 			attempts = attempts * 2
 		elseif quantifier == "%b" then
-			cost = cost + length / 4 
+			cost = cost + length / 4
 		elseif quantifier then
 			boundaries = boundaries + 1
 			attempts = attempts * (length + boundaries) / boundaries

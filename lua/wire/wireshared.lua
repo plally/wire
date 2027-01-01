@@ -1438,10 +1438,11 @@ function WireLib.CheckRegex(data, pattern, isGmatch)
 
 	local cost = 0
 	local attempts = length + 1
-	local boundaries = 1 -- The start of the match
-	local pos, len = 1, #pattern
+	local boundaries = 1
+    local pos, len = 1, #pattern
 
-	if anchored then 		
+    -- regex starting with `^` is cheaper
+	if anchored then
         attempts = 1
 		boundaries = 0
 		pos = 2

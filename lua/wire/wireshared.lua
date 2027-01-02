@@ -1384,44 +1384,50 @@ end
 
 local MAX_REGEX_STEPS = 50000000 -- About 200ms
 
+-- Bytes of the characters that are special in patterns
+local CARET, PERCENT, QUESTION = string_byte("^%?", 1, 3)
+local STAR, PLUS, MINUS = string_byte("*+-", 1, 3)
+local LPAREN, RPAREN, LBRACKET, RBRACKET = string_byte("()[]", 1, 4)
+local LOWER_B, LOWER_F, ZERO, NINE = string_byte("bf09", 1, 4)
+
 local function parse_set(pattern, pos, len)
 	local i = pos + 1
-	if string_sub(pattern, i, i) == "^" then i = i + 1 end
+	if string_byte(pattern, i) == CARET then i = i + 1 end
 
 	-- A ] in first position is part of the set
 	repeat
-		if string_sub(pattern, i, i) == "%" then i = i + 1 end
+		if string_byte(pattern, i) == PERCENT then i = i + 1 end
 		i = i + 1
 		if i > len then return i, 0 end
-	until string_sub(pattern, i, i) == "]"
+	until string_byte(pattern, i) == RBRACKET
 
 	return i + 1, 1 + (i - pos - 1) / 2
 end
 
 local function parse_item(pattern, pos, len)
-	local char = string_sub(pattern, pos, pos)
+	local char = string_byte(pattern, pos)
 	local i, cost = pos + 1, 1
 
 	-- ( ) %b %f and %1 can't have a quantifier, so they return early
-	if char == "(" then return i, 1 end
-	if char == ")" then return i, 2 end -- Has to find its (
+	if char == LPAREN then return i, 1 end
+	if char == RPAREN then return i, 2 end -- Has to find its (
 
-	if char == "%" then
-		local class = string_sub(pattern, i, i)
+	if char == PERCENT then
+		local class = string_byte(pattern, i)
 		i = i + 1
-		if class == "b" then return i + 2, 1, "%b" end
-		if class == "f" then
+		if class == LOWER_B then return i + 2, 1, "%b" end
+		if class == LOWER_F then
 			i, cost = parse_set(pattern, i, len)
 			return i, cost * 2 -- Tests two characters
 		end
-		if class >= "0" and class <= "9" then return i, 1, "%1" end
+		if class and class >= ZERO and class <= NINE then return i, 1, "%1" end
 		cost = 1.75
-	elseif char == "[" then
+	elseif char == LBRACKET then
 		i, cost = parse_set(pattern, pos, len)
 	end
 
-	local quantifier = string_sub(pattern, i, i)
-	if quantifier == "*" or quantifier == "+" or quantifier == "-" or quantifier == "?" then
+	local quantifier = string_byte(pattern, i)
+	if quantifier == STAR or quantifier == PLUS or quantifier == MINUS or quantifier == QUESTION then
 		return i + 1, cost, quantifier
 	end
 
@@ -1441,7 +1447,7 @@ function WireLib.CheckRegex(data, pattern, funcName, start)
 	end
 
 	-- string.gmatch treats a leading ^ as a literal
-	local anchored = string_byte(pattern, 1) == 94 and funcName ~= "gmatch" -- 94 is ^
+	local anchored = string_byte(pattern, 1) == CARET and funcName ~= "gmatch"
 
 	local cost = 0
 	local attempts = length + 1
@@ -1463,7 +1469,7 @@ function WireLib.CheckRegex(data, pattern, funcName, start)
 		pos, item_cost, quantifier = parse_item(pattern, pos, len)
 		cost = cost + item_cost
 
-		if quantifier == "?" then
+		if quantifier == QUESTION then
 			attempts = attempts * 2
 		elseif quantifier == "%b" then
 			cost = cost + length * 0.8

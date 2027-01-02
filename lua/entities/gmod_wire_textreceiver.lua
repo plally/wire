@@ -81,8 +81,8 @@ local string_match = string.match
 
 function ENT:PcallFind( text, match )
 	if self.UseLuaPatterns then
-		local ok,err = pcall(function() WireLib.CheckRegex(text, match) end)
-		if not ok then
+		local _, err = WireLib.CheckRegex(text, match)
+		if err then
 			self.PatternError = err
 			return false
 		end
@@ -102,8 +102,8 @@ function ENT:AddError( err, idx )
 end
 
 function ENT:PcallMatch( text, match, idx )
-	local ok,err = pcall(function() WireLib.CheckRegex(text, match) end)
-	if not ok then
+	local _, err = WireLib.CheckRegex(text, match)
+	if err then
 		self:AddError( err, idx )
 		return {}
 	end

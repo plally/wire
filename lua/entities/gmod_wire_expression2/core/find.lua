@@ -13,8 +13,10 @@ local sample_string = string.rep(" ", 40)
 local MAX_FIND_STEPS = 500000 -- Much lower than CheckRegex's own limit, because find patterns run on every entity
 
 local function check_pattern(pattern)
-	local ok, steps = pcall(WireLib.CheckRegex, sample_string, pattern)
-	return ok and steps <= MAX_FIND_STEPS
+	local steps, err = WireLib.CheckRegex(sample_string, pattern)
+	if err then return false end
+
+	return steps <= MAX_FIND_STEPS
 end
 
 -- -- some generic filter criteria -- --

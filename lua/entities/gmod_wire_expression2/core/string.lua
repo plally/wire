@@ -250,9 +250,9 @@ local REGEX_STEPS_PER_OP = 5000
 
 --- Checks a pattern and charges for its worst case, then returns pcall(func, ...)
 local function runRegex(self, data, pattern, funcName, start, func, ...)
-	local ok, steps = pcall(WireLib.CheckRegex, data, pattern, funcName, start)
+	local steps, err = WireLib.CheckRegex(data, pattern, funcName, start)
 	self.prf = self.prf + #pattern * 0.1
-	if not ok then return false, steps end
+	if err then return false, err end
 
 	self.prf = self.prf + steps / REGEX_STEPS_PER_OP
 	if self.prf > e2_tickquota then error("perf", 0) end

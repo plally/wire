@@ -1434,12 +1434,13 @@ local function parse_item(pattern, pos, len)
 	return i, cost
 end
 
---- Errors if a pattern could be too slow, otherwise returns its worst case number of steps.
+--- Checks whether a pattern could be too slow. Doesn't throw, so callers have to check err.
 ---@param data string
 ---@param pattern string
 ---@param funcName string? Function the pattern is for. "gmatch" and "explode" are special cases
 ---@param start number? Position the search starts from
----@return number steps
+---@return number? steps Worst case number of steps, nil if the pattern is too complex
+---@return string? err Set if the pattern is too complex
 function WireLib.CheckRegex(data, pattern, funcName, start)
 	local length = #data
 	if start and start >= 1 and start <= length + 1 then
@@ -1483,7 +1484,7 @@ function WireLib.CheckRegex(data, pattern, funcName, start)
 
 	local steps = cost * attempts
 	if steps > MAX_REGEX_STEPS then
-		error("Regex is too complex! Use a shorter text or fewer * + - ? and %b")
+		return nil, "Regex is too complex! Use a shorter text or fewer * + - ? and %b"
 	end
 
 	return steps
